@@ -1,0 +1,21 @@
+# data (Kaggle rules: don't redistribute competition data)
+playground-series-s6e11/
+original/
+public_oof/
+refs/
+# generated artifacts (many GB)
+feat*/
+features/
+oof/
+subs/
+src/lm/cache.npz
+src/lm/ckpt/
+src/lm/out/
+src/lm/*.txt
+src/catboost_info/
+__pycache__/
+*.npy
+*.npz
+*.csv
+.kaggle/
+.claude/
