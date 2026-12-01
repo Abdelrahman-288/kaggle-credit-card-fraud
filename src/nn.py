@@ -4,7 +4,7 @@ import numpy as np, pandas as pd, torch, torch.nn as nn
 from sklearn.metrics import roc_auc_score
 from common import *
 from features import get
-from lr_test import design
+from lr_test import design, LOW
 
 name = sys.argv[1]; nf = int(sys.argv[2]); seed = int(sys.argv[3]) if len(sys.argv) > 3 else 0
 y = pd.read_csv(os.path.join(DATA, "train.csv"), usecols=[TARGET])[TARGET].values.astype(int)
@@ -48,7 +48,7 @@ for k in range(nf):
     a, b = fl[k]; A, B, T, cols = get(k); st = {"y": y[a]}
     ZA, ZB, ZT = [design(X, cols, i == 0, st, "cnt") for i, X in enumerate([A, B, T])]
     ZA, ZB, ZT = [np.clip(Z, -5, 5) for Z in (ZA, ZB, ZT)]
-    ncont = ZA.shape[1] - st["oh"].transform(A[:1, np.isin(cols, CATS + ["txn_count_last_24h", "cvv_retry_count", "time_of_day_hour", "day_of_week", "prior_disputes"])]).shape[1]
+    ncont = ZA.shape[1] - st["oh"].transform(A[:1, np.isin(cols, CATS + LOW)]).shape[1]
     XA, XB, XT = [torch.tensor(Z, device=dev) for Z in (ZA, ZB, ZT)]
     YA = torch.tensor(y[a], dtype=torch.float32, device=dev)
     torch.manual_seed(seed * 10 + k)
@@ -56,7 +56,7 @@ for k in range(nf):
     ep = int(os.environ.get("EP", 4)); bs = 4096; steps = ep * (len(a) // bs)
     opt = torch.optim.AdamW(m.parameters(), lr=1e-3, weight_decay=float(os.environ.get("WD", 1e-3)))
     sch = torch.optim.lr_scheduler.OneCycleLR(opt, max_lr=1e-3, total_steps=steps, pct_start=0.1)
-    lossf = nn.BCEWithLogitsLoss(); best, bp, bt = 0, None, None
+    lossf = nn.BCEWithLogitsLoss()
     for e in range(ep):
         m.train(); perm = torch.randperm(len(a), device=dev)
         for i in range(len(a) // bs):
@@ -65,7 +65,6 @@ for k in range(nf):
         pb = pr(m, XB); s = roc_auc_score(y[b], pb)
         print(f"  fold {k} ep {e} {s:.5f}", flush=True)
     best, bp, bt = s, pb, pr(m, XT)  # last epoch (no val-based selection)
-    # note: epoch picked on val fold (mild optimism); with one-cycle the last epochs are usually best
     oof[b] = bp; pred = pred + bt / nf; sc.append(best)
     print(k, round(best, 5), f"{time.time()-t:.0f}s", flush=True)
 print(name, "mean", round(np.mean(sc), 5), np.round(sc, 5))
